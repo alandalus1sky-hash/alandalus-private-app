@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>شراء كرت إنترنت | SKY NET</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Tahoma,Arial,sans-serif;background:radial-gradient(circle at 10% 0,#174e57,transparent 35%),linear-gradient(145deg,#08151b,#101e28 55%,#1b2730);color:#eef6f5;min-height:100vh;padding:20px}
+main{max-width:560px;margin:28px auto}.brand{text-align:center;margin-bottom:20px}.brand h1{color:#f3cc72;letter-spacing:2px;margin:0;font-size:32px}.brand p{color:#a9c3c1;margin:8px}.panel{background:#14252c;border:1px solid #39545a;border-radius:20px;padding:20px;margin:14px 0;box-shadow:0 16px 40px #0005}
+h2{margin:0 0 16px;color:#f1d28b;font-size:21px}label{display:block;margin:13px 0 6px;color:#c5d7d5;font-size:14px}input,select{width:100%;padding:13px;border:1px solid #45636a;background:#0b171d;color:white;border-radius:11px;font:inherit}button,.paylink{display:block;width:100%;border:0;border-radius:12px;padding:14px;margin-top:14px;background:linear-gradient(#ffe7a5,#d6a94e);color:#241a07;font-weight:bold;font-size:16px;text-align:center;text-decoration:none;cursor:pointer}
+.small{font-size:12px;color:#a7b9b8;line-height:1.8}.status{padding:12px;border-radius:10px;background:#0b171d;color:#dce9e8;white-space:pre-wrap;margin-top:14px}.wallet{padding:10px;border:1px solid #45636a;border-radius:10px;margin:7px 0}.hide{display:none!important}.warn{color:#ffd28c}.ok{color:#8ce2b6}
+</style></head>
+<body><main>
+<div class="brand"><h1>SKY NET</h1><p>شبكة سكاي نت · شراء كروت الإنترنت</p></div>
+<div class="panel">
+<h2>اختر باقة الإنترنت</h2>
+<label for="pkg">فئة الكرت</label><select id="pkg"></select>
+<div id="pkgInfo" class="small"></div>
+<label for="wallet">وسيلة الدفع</label><select id="wallet"></select>
+<label for="phone">رقم جوالك لاستلام الكرت</label><input id="phone" inputmode="tel" placeholder="777123456">
+<button id="create">إنشاء طلب الدفع</button>
+<div id="msg" class="status">جارٍ تحميل الباقات والمحافظ…</div>
+</div>
+<div id="payment" class="panel hide">
+<h2>إتمام الدفع</h2>
+<p class="small">افتح صفحة الدفع الرسمية، وأكمل التحويل. بعد الدفع أدخل مرجع الحوالة الذي يظهر في تطبيق المحفظة.</p>
+<a id="payLink" class="paylink" target="_blank" rel="noopener">فتح صفحة الدفع الرسمية</a>
+<label for="reference">مرجع الحوالة</label><input id="reference" placeholder="اكتب رقم العملية من إشعار المحفظة">
+<button id="submitRef">إرسال المرجع للتحقق</button>
+<div id="orderStatus" class="status"></div>
+</div>
+<p class="small">لا يُرسل الكرت إلا بعد تحقق الدفع من مصدره الرسمي. هذا المتجر لا يستخدم مخزون HotSpot المخصص للبقالات.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);let order=null,packages=[];
+async function api(path,opts={}){const r=await fetch(path,{...opts,headers:{'Content-Type':'application/json',...(opts.headers||{})}});const d=await r.json();if(!r.ok||d.ok===false)throw Error(d.error||'تعذر تنفيذ الطلب');return d}
+function fmt(n){return Number(n).toLocaleString('en-US')+' ريال'}
+async function load(){
+ try{
+  const [cat,w]=await Promise.all([api('/api/public/catalog'),api('/api/public/wallets')]);
+  packages=cat.packages.filter(x=>x.available>0);
+  $('pkg').innerHTML=packages.map(x=>`<option value="${x.price}">${fmt(x.price)} · ${x.mb} ميجا · ${x.hours} ساعة</option>`).join('');
+  $('pkg').onchange=updatePkg;updatePkg();
+  $('wallet').innerHTML=w.wallets.map(x=>`<option value="${x.id}">${x.provider||x.name} · ${x.name} ${x.account_number?'· '+x.account_number:''}</option>`).join('');
+  if(!packages.length)$('msg').textContent='لا توجد كروت متاحة حاليًا. حاول لاحقًا.';
+  else if(!w.wallets.length)$('msg').textContent='لا توجد محافظ تحصيل مفعّلة للمراقبة في حساب التاجر.';
+  else $('msg').textContent='اختر الفئة والمحفظة وأدخل رقمك، ثم أنشئ طلب الدفع.';
+ }catch(e){$('msg').textContent=e.message}
+}
+function updatePkg(){let p=packages.find(x=>x.price===Number($('pkg').value));$('pkgInfo').textContent=p?`${p.mb} ميجا · ${p.hours} ساعة · صلاحية ${p.days} أيام · المتاح ${p.available} كرت`:''}
+$('create').onclick=async()=>{
+ try{
+  const price=Number($('pkg').value),wallet_id=$('wallet').value,phone=$('phone').value.trim();
+  if(!price||!wallet_id||!phone)throw Error('أكمل اختيار الباقة والمحفظة ورقم الجوال');
+  $('create').disabled=true;$('msg').textContent='جارٍ حجز كرت من مخزون البيع الإلكتروني وإنشاء طلب الدفع…';
+  order=await api('/api/orders',{method:'POST',body:JSON.stringify({price,wallet_id,phone})});
+  $('payLink').href=order.pay_url;$('payment').classList.remove('hide');
+  $('msg').textContent=`تم إنشاء الطلب ${order.order_id}\nالمبلغ: ${fmt(order.amount)}\nمهلة الدفع: ساعة واحدة.`;
+  $('orderStatus').textContent='بعد إتمام الدفع، أدخل مرجع الحوالة هنا. لا ترسل صورة أو كلمة مرور.';
+ }catch(e){$('msg').textContent=e.message}
+ finally{$('create').disabled=false}
+};
+$('submitRef').onclick=async()=>{
+ if(!order)return;
+ try{
+  const reference=$('reference').value.trim();if(!reference)throw Error('أدخل مرجع الحوالة');
+  const d=await api(`/api/orders/${order.order_id}/reference`,{method:'POST',headers:{Authorization:'Bearer '+order.access_token},body:JSON.stringify({reference})});
+  $('orderStatus').textContent=d.message+'\nالحالة: '+d.status;
+  poll();
+ }catch(e){$('orderStatus').textContent=e.message}
+};
+async function poll(){
+ if(!order)return;
+ try{
+  const d=await api(`/api/orders/${order.order_id}`,{headers:{Authorization:'Bearer '+order.access_token}});
+  const labels={payment_pending:'بانتظار تأكيد الدفع',paid_sms_pending:'تم تأكيد الدفع؛ تجهيز رسالة الكرت',sms_submitted:'تم إرسال الكرت إلى مزود الرسائل',delivered:'تم التسليم',expired:'انتهت مهلة الدفع',paid_no_stock:'تم الدفع ويحتاج الطلب مراجعة مخزون عاجلة'};
+  $('orderStatus').textContent='حالة الطلب: '+(labels[d.status]||d.status)+(d.sms_error?'\nملاحظة: '+d.sms_error:'');
+  if(['payment_pending','paid_sms_pending'].includes(d.status))setTimeout(poll,5000);
+ }catch(e){$('orderStatus').textContent=e.message}
+}
+load();
+</script></body></html>
